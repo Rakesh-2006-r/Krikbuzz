@@ -15,6 +15,7 @@ const UserSchema = new Schema<StoredUser>(
     name: { type: String, required: true, trim: true },
     role: { type: String, enum: ['fan', 'admin'], default: 'fan', required: true },
     passwordHash: { type: String, required: true },
+    passwordChangedAt: { type: String, required: false },
     createdAt: { type: String, required: true },
   },
   { versionKey: false },

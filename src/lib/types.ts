@@ -10,6 +10,7 @@ export interface PublicUser {
 
 export interface StoredUser extends PublicUser {
   passwordHash: string;
+  passwordChangedAt?: string;
 }
 
 export type ExtraType = 'none' | 'wide' | 'no_ball' | 'bye' | 'leg_bye';
@@ -250,6 +251,24 @@ export type WsServerMessage =
       message: ChatMessage;
     }
   | {
+      type: 'chat_deleted';
+      matchId: string;
+      messageId: string;
+    }
+  | {
+      type: 'chat_cleared';
+      matchId: string;
+    }
+  | {
+      type: 'match_updated';
+      matchId: string;
+      match: MatchInfo;
+    }
+  | {
+      type: 'matches_changed';
+      matchId: string;
+    }
+  | {
       type: 'leaderboard';
       matchId: string;
       leaderboard: LeaderboardEntry[];
@@ -270,3 +289,50 @@ export type WsServerMessage =
       type: 'pong';
       ts: number;
     };
+
+export interface AdminUserSummary extends PublicUser {
+  predictionsCount: number;
+  chatCount: number;
+}
+
+export interface AdminMatchSummary {
+  id: string;
+  title: string;
+  series: string;
+  venue: string;
+  format: string;
+  totalOvers: number;
+  status: MatchInfo['status'];
+  isSimulated: boolean;
+  teamACode: string;
+  teamBCode: string;
+  scoreLine: string;
+  innings1: { runs: number; wickets: number; overs: string };
+  innings2: { runs: number; wickets: number; overs: string } | null;
+}
+
+export interface AdminOverview {
+  match: MatchInfo;
+  matches: AdminMatchSummary[];
+  stats: {
+    connectedViewers: number;
+    database: string;
+    pubsub: string;
+    totalBalls: number;
+    lastSeq: number;
+    totalPredictions: number;
+    pendingPredictions: number;
+    totalChatMessages: number;
+    totalUsers: number;
+    adminCount: number;
+  };
+  users: AdminUserSummary[];
+  recentChat: ChatMessage[];
+  activeSquad: {
+    batters: string[];
+    bowlers: string[];
+    striker: string;
+    nonStriker: string;
+    currentBowler: string;
+  };
+}

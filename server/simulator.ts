@@ -286,19 +286,17 @@ export class BallSimulator {
       await this.scoreCompletedOver(matchId, completedOver.innings, completedOver.over, completedOver.actualRuns);
     }
 
-    // 3. Optional AI commentary on key events only (opt-in via ENABLE_AI_BALL_COMMENTARY=true with cooldown)
-    // Keeps daily free-tier Gemini quota reserved for interactive Ask the Match, moderation, and innings summaries.
+    // 3. Non-blocking Gemini commentary on key events only (wickets/sixes) with active listeners and a 90s cooldown.
+    // Every ball broadcasts immediately with instant deterministic commentary and conserves free-tier Gemini quota.
     const cycleAtStart = match.seasonCycle;
-    const aiCommentaryEnabled = process.env.ENABLE_AI_BALL_COMMENTARY === 'true';
     const isKeyEvent = ball.isWicket || ball.runsOffBat === 6;
     const now = Date.now();
     const shouldGenerateAiCommentary =
-      aiCommentaryEnabled &&
       !opts.skipAiCommentary &&
       !opts.commentary &&
       isKeyEvent &&
       this.hub.getClientCount(matchId) > 0 &&
-      now - this.lastAiCommentaryAt >= 60_000;
+      now - this.lastAiCommentaryAt >= 90_000;
 
     if (shouldGenerateAiCommentary) {
       this.lastAiCommentaryAt = now;

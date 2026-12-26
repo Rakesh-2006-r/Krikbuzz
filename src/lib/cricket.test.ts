@@ -12,6 +12,7 @@ import {
   scorePrediction,
   SlidingWindowRateLimiter,
 } from './cricket';
+import { buildBallsForManualScore, parseOversToLegalBalls } from './scoreBuilder';
 import type { BallEvent, MatchInfo, PredictionRecord } from './types';
 
 const SAMPLE_MATCH: MatchInfo = {
@@ -310,4 +311,43 @@ test('answerFromMatchData answers live match questions accurately and refuses ou
   const refusedAns = answerFromMatchData('Who won the 1983 World Cup?', SAMPLE_MATCH, balls);
   assert.match(refusedAns, /cannot answer that from the live match data/i);
   assert.doesNotMatch(refusedAns, /India won|Kapil/i);
+});
+
+test('parseOversToLegalBalls validates cricket overs notation', () => {
+  assert.equal(parseOversToLegalBalls('0.0'), 0);
+  assert.equal(parseOversToLegalBalls('14.2'), 86);
+  assert.equal(parseOversToLegalBalls('6'), 36);
+  assert.equal(parseOversToLegalBalls('5.6'), null);
+  assert.equal(parseOversToLegalBalls('5.7'), null);
+  assert.equal(parseOversToLegalBalls('-1.2'), null);
+  assert.equal(parseOversToLegalBalls('abc'), null);
+});
+
+test('buildBallsForManualScore reproduces exact runs, wickets, and overs', () => {
+  const t20Match: MatchInfo = { ...SAMPLE_MATCH, format: 'T20', totalOvers: 20 };
+
+  const balls2Inn = buildBallsForManualScore(
+    t20Match,
+    { runs: 168, wickets: 4, overs: '16.0' },
+    { runs: 45, wickets: 1, overs: '4.3' },
+  );
+  const sc = computeScorecard(t20Match, balls2Inn);
+  assert.equal(sc.innings[0].runs, 168);
+  assert.equal(sc.innings[0].wickets, 4);
+  assert.equal(sc.innings[0].overs, '16.0');
+  assert.equal(sc.innings[1]?.runs, 45);
+  assert.equal(sc.innings[1]?.wickets, 1);
+  assert.equal(sc.innings[1]?.overs, '4.3');
+  for (let i = 0; i < balls2Inn.length; i++) {
+    assert.equal(balls2Inn[i].seq, i + 1);
+  }
+
+  const zeroBalls = buildBallsForManualScore(t20Match, { runs: 0, wickets: 0, overs: '0.0' });
+  assert.equal(zeroBalls.length, 0);
+
+  const extraAtZero = buildBallsForManualScore(t20Match, { runs: 5, wickets: 1, overs: '0.0' });
+  const zeroSc = computeScorecard(t20Match, extraAtZero);
+  assert.equal(zeroSc.innings[0].runs, 5);
+  assert.equal(zeroSc.innings[0].wickets, 1);
+  assert.equal(zeroSc.innings[0].overs, '0.0');
 });

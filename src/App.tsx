@@ -5,14 +5,14 @@ import {
   LogOut,
   MessageSquare,
   Radio,
+  Shield,
   Sparkles,
   Trophy,
-  SlidersHorizontal,
   WifiOff,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { AdminDrawer } from './components/AdminDrawer';
+import { AdminConsole } from './components/AdminConsole';
 import { AskMatchPanel } from './components/AskMatchPanel';
 import { AuthModal } from './components/AuthModal';
 import { BallFeed } from './components/BallFeed';
@@ -56,6 +56,21 @@ export default function App() {
     [],
   );
 
+  const refreshMatches = useCallback(() => {
+    api
+      .getMatches()
+      .then((res) => {
+        setMatches(res.matches);
+        setMatchesError(null);
+        setSelectedMatchId((cur) =>
+          res.matches.length > 0 && !res.matches.some((m) => m.id === cur) ? 'demo' : cur,
+        );
+      })
+      .catch(() => {
+        setMatchesError('Unable to refresh match list. Showing cached live match.');
+      });
+  }, []);
+
   const {
     match,
     balls,
@@ -74,19 +89,12 @@ export default function App() {
     matchId: selectedMatchId,
     wicketAlertsEnabled: wicketAlerts,
     onScoredOver: handleScoredOver,
+    onMatchesChanged: refreshMatches,
   });
 
   // Load match list & restore existing auth session
   useEffect(() => {
-    api
-      .getMatches()
-      .then((res) => {
-        setMatches(res.matches);
-        setMatchesError(null);
-      })
-      .catch(() => {
-        setMatchesError('Unable to refresh match list. Showing cached live match.');
-      });
+    refreshMatches();
 
     if (getStoredToken()) {
       api
@@ -97,7 +105,7 @@ export default function App() {
           setUser(null);
         });
     }
-  }, []);
+  }, [refreshMatches]);
 
   // Auto-dismiss wicket toast after 6 seconds
   useEffect(() => {
@@ -197,6 +205,11 @@ export default function App() {
                 className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#111915] bg-[#F1F3EE] rounded-lg hover:bg-[#E4E8E0] transition-colors whitespace-nowrap shrink-0 min-h-[36px]"
               >
                 <span className="max-w-[100px] truncate">{user.name}</span>
+                {user.role === 'admin' && (
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-[#0E1F19] border-l border-[#D4D9D2] pl-2">
+                    Admin
+                  </span>
+                )}
                 <LogOut className="w-3.5 h-3.5 text-[#526059]" aria-hidden="true" />
               </button>
             ) : (
@@ -293,17 +306,36 @@ export default function App() {
             {user?.role === 'admin' && (
               <button
                 type="button"
-                onClick={() => setAdminOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-[#D4D9D2] text-[#111915] hover:bg-[#ECEFEA] transition-colors whitespace-nowrap shrink-0 min-h-[36px]"
+                onClick={() => setAdminOpen((open) => !open)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 min-h-[36px] ${
+                  adminOpen
+                    ? 'bg-white border-[#D4D9D2] text-[#111915] hover:bg-[#ECEFEA]'
+                    : 'bg-[#0E1F19] border-[#0E1F19] text-white hover:bg-[#162E25]'
+                }`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                Simulator
+                <Shield className="w-3.5 h-3.5" aria-hidden="true" />
+                {adminOpen ? 'Fan view' : 'Admin Console'}
               </button>
             )}
           </div>
         </div>
 
-        {/* Desktop 2-column layout (1440px full presence) + Mobile tabbed single column */}
+        {adminOpen && user?.role === 'admin' ? (
+          <AdminConsole
+            matchId={selectedMatchId}
+            currentUser={user}
+            isPaused={Boolean(match?.paused)}
+            onBack={() => setAdminOpen(false)}
+            onSelectMatch={(id) => setSelectedMatchId(id)}
+            onMatchesChanged={refreshMatches}
+            onMatchUpdated={(updated) => {
+              setMatches((prev) =>
+                prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)),
+              );
+            }}
+          />
+        ) : (
+        /* Desktop 2-column layout (1440px full presence) + Mobile tabbed single column */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Primary Column: Feed or Scorecard */}
           <div
@@ -429,6 +461,7 @@ export default function App() {
             </div>
           </aside>
         </div>
+        )}
       </main>
 
       {/* Subtle footer on desktop */}
@@ -505,14 +538,12 @@ export default function App() {
       <AuthModal
         open={authOpen}
         onClose={() => setAuthOpen(false)}
-        onAuthenticated={(u) => setUser(u)}
-      />
-
-      <AdminDrawer
-        open={adminOpen}
-        onClose={() => setAdminOpen(false)}
-        matchId={selectedMatchId}
-        isPaused={Boolean(match?.paused)}
+        onAuthenticated={(u) => {
+          setUser(u);
+          if (u.role === 'admin') {
+            setAdminOpen(true);
+          }
+        }}
       />
     </div>
   );

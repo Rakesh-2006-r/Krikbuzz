@@ -200,6 +200,9 @@ export class MatchWebSocketHub {
         client.buffered.push(message);
         continue;
       }
+      if (message.type === 'match_reset') {
+        client.lastSentSeq = 0;
+      }
       if (message.type === 'ball') {
         if (message.seq <= client.lastSentSeq) continue;
         client.lastSentSeq = message.seq;
@@ -211,6 +214,11 @@ export class MatchWebSocketHub {
   async broadcast(matchId: string, message: WsServerMessage): Promise<void> {
     this.ensureRoomSubscription(matchId);
     await this.pubsub.publish(`match:${matchId}`, message);
+  }
+
+  async broadcastAll(message: WsServerMessage): Promise<void> {
+    const ids = new Set<string>(['demo', ...this.rooms.keys()]);
+    await Promise.all([...ids].map((id) => this.broadcast(id, message)));
   }
 
   async broadcastBall(matchId: string, ball: BallEvent): Promise<void> {

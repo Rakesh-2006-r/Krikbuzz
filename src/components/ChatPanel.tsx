@@ -1,4 +1,4 @@
-import { Send } from 'lucide-react';
+import { Send, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../lib/api';
 import type { ChatMessage, PublicUser } from '../lib/types';
@@ -86,22 +86,36 @@ export function ChatPanel({ matchId, messages, user, onRequestAuth }: ChatPanelP
         ) : (
           messages.map((msg) => {
             const isMine = user && msg.userId === user.id;
+            const isAdmin = user?.role === 'admin';
             return (
-              <div key={msg.id} className="space-y-0.5">
-                <div className="flex items-baseline gap-2 text-xs">
-                  <span
-                    className={`font-semibold ${
-                      isMine ? 'text-[#15803D]' : 'text-[#111915]'
-                    }`}
-                  >
-                    {msg.userName}
-                  </span>
-                  {msg.userRole === 'admin' && (
-                    <span className="text-[#B45309] font-medium">Admin</span>
-                  )}
-                  <span className="text-[#78877F] font-mono-num">{formatTime(msg.timestamp)}</span>
+              <div key={msg.id} className="group flex items-start justify-between gap-2">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-baseline gap-2 text-xs">
+                    <span
+                      className={`font-semibold ${
+                        isMine ? 'text-[#15803D]' : 'text-[#111915]'
+                      }`}
+                    >
+                      {msg.userName}
+                    </span>
+                    {msg.userRole === 'admin' && (
+                      <span className="text-[#B45309] font-medium">Admin</span>
+                    )}
+                    <span className="text-[#78877F] font-mono-num">{formatTime(msg.timestamp)}</span>
+                  </div>
+                  <p className="text-sm text-[#242F29] leading-snug break-words">{msg.text}</p>
                 </div>
-                <p className="text-sm text-[#242F29] leading-snug break-words">{msg.text}</p>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => void api.deleteChatMessage(matchId, msg.id).catch(() => {})}
+                    aria-label={`Remove message from ${msg.userName}`}
+                    title="Remove message (Admin)"
+                    className="p-1.5 rounded-lg text-[#991B1B]/70 hover:text-[#991B1B] hover:bg-[#FEF2F2] shrink-0 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
               </div>
             );
           })

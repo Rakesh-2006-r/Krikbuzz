@@ -82,6 +82,18 @@ export const api = {
 
   me: () => request<{ user: PublicUser }>('/api/auth/me'),
 
+  forgotPassword: (body: { email: string; name: string }) =>
+    request<{ ok: boolean; message: string; resetCode?: string }>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  resetPassword: (body: { email: string; code: string; newPassword: string }) =>
+    request<{ ok: boolean; message: string }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
   getMatches: () => request<{ matches: MatchWithSummary[] }>('/api/matches'),
 
   getBalls: (matchId: string, since = 0) =>
@@ -138,6 +150,8 @@ export const api = {
       isWicket?: boolean;
       wicketType?: WicketType;
       extraType?: ExtraType;
+      batter?: string;
+      bowler?: string;
       commentary?: string;
     },
   ) =>
@@ -146,6 +160,105 @@ export const api = {
       {
         method: 'POST',
         body: JSON.stringify(body),
+      },
+    ),
+
+  getAdminOverview: (matchId: string) =>
+    request<import('./types').AdminOverview>(
+      `/api/admin/overview?matchId=${encodeURIComponent(matchId)}`,
+    ),
+
+  updateMatchInfo: (
+    matchId: string,
+    body: { title?: string; series?: string; venue?: string; toss?: string },
+  ) =>
+    request<{ match: import('./types').MatchInfo }>(
+      `/api/admin/matches/${encodeURIComponent(matchId)}/info`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      },
+    ),
+
+  sendAdminAnnouncement: (matchId: string, text: string) =>
+    request<{ message: ChatMessage }>(
+      `/api/admin/matches/${encodeURIComponent(matchId)}/announce`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      },
+    ),
+
+  deleteChatMessage: (matchId: string, messageId: string) =>
+    request<{ ok: boolean; messageId: string }>(
+      `/api/admin/matches/${encodeURIComponent(matchId)}/chat/${encodeURIComponent(messageId)}`,
+      {
+        method: 'DELETE',
+      },
+    ),
+
+  clearMatchChat: (matchId: string) =>
+    request<{ ok: boolean; removed: number }>(
+      `/api/admin/matches/${encodeURIComponent(matchId)}/chat/clear`,
+      {
+        method: 'POST',
+      },
+    ),
+
+  createMatch: (body: {
+    teamAName: string;
+    teamACode: string;
+    teamBName: string;
+    teamBCode: string;
+    series?: string;
+    venue?: string;
+    format?: string;
+    totalOvers?: number;
+    toss?: string;
+    status?: 'live' | 'upcoming' | 'completed';
+    teamAPlayers?: string;
+    teamBPlayers?: string;
+    innings1?: { runs: number; wickets: number; overs: string };
+    innings2?: { runs: number; wickets: number; overs: string };
+  }) =>
+    request<{ match: import('./types').MatchInfo; scorecard: MatchScorecard }>(
+      '/api/admin/matches',
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    ),
+
+  updateMatchScore: (
+    matchId: string,
+    body: {
+      innings1: { runs: number; wickets: number; overs: string };
+      innings2?: { runs: number; wickets: number; overs: string };
+      status?: 'live' | 'upcoming' | 'completed';
+    },
+  ) =>
+    request<{ match: import('./types').MatchInfo; scorecard: MatchScorecard }>(
+      `/api/admin/matches/${encodeURIComponent(matchId)}/score`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    ),
+
+  deleteMatch: (matchId: string) =>
+    request<{ ok: boolean; id: string }>(
+      `/api/admin/matches/${encodeURIComponent(matchId)}`,
+      {
+        method: 'DELETE',
+      },
+    ),
+
+  updateUserRole: (userId: string, role: 'fan' | 'admin') =>
+    request<{ user: PublicUser }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/role`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
       },
     ),
 };

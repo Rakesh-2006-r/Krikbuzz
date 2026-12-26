@@ -56,6 +56,27 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derived, expected);
 }
 
+export function generateResetCode(): string {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+export function hashResetCode(code: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const digest = crypto.createHash('sha256').update(`${salt}:${code}`).digest('hex');
+  return `${salt}:${digest}`;
+}
+
+export function verifyResetCode(code: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  const derivedHex = crypto.createHash('sha256').update(`${salt}:${code}`).digest('hex');
+  const a = Buffer.from(derivedHex, 'hex');
+  const b = Buffer.from(expectedHex, 'hex');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export interface TokenPayload {
   sub: string;
   email: string;
@@ -121,6 +142,12 @@ export function createAuthMiddleware(getUserById: (id: string) => StoredUser | u
     if (!payload) return undefined;
     const dbUser = getUserById(payload.sub);
     if (!dbUser) return undefined;
+    if (dbUser.passwordChangedAt) {
+      const changedSec = Math.floor(new Date(dbUser.passwordChangedAt).getTime() / 1000);
+      if (Number.isFinite(changedSec) && payload.iat < changedSec) {
+        return undefined;
+      }
+    }
     return toPublicUser(dbUser);
   };
 

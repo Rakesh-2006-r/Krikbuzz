@@ -53,9 +53,15 @@ interface UseMatchSocketOptions {
   matchId: string;
   wicketAlertsEnabled: boolean;
   onScoredOver?: (info: { innings: 1 | 2; over: number; actualRuns: number; actualBucket: string }) => void;
+  onMatchesChanged?: () => void;
 }
 
-export function useMatchSocket({ matchId, wicketAlertsEnabled, onScoredOver }: UseMatchSocketOptions) {
+export function useMatchSocket({
+  matchId,
+  wicketAlertsEnabled,
+  onScoredOver,
+  onMatchesChanged,
+}: UseMatchSocketOptions) {
   const [match, setMatch] = useState<MatchInfo | null>(null);
   const [balls, setBalls] = useState<BallEvent[]>([]);
   const [scorecard, setScorecard] = useState<MatchScorecard | null>(null);
@@ -74,11 +80,13 @@ export function useMatchSocket({ matchId, wicketAlertsEnabled, onScoredOver }: U
   const summariesRef = useRef<InningsSummary[]>([]);
   const wicketAlertsRef = useRef(wicketAlertsEnabled);
   const onScoredOverRef = useRef(onScoredOver);
+  const onMatchesChangedRef = useRef(onMatchesChanged);
   const initialReplayRemainingRef = useRef(0);
   const snapshotReceivedAtRef = useRef(0);
 
   wicketAlertsRef.current = wicketAlertsEnabled;
   onScoredOverRef.current = onScoredOver;
+  onMatchesChangedRef.current = onMatchesChanged;
 
   useEffect(() => {
     let active = true;
@@ -269,6 +277,29 @@ export function useMatchSocket({ matchId, wicketAlertsEnabled, onScoredOver }: U
             if (prev.some((m) => m.id === msg.message.id)) return prev;
             return [...prev, msg.message].slice(-120);
           });
+          return;
+        }
+
+        if (msg.type === 'chat_deleted') {
+          setChatMessages((prev) => prev.filter((m) => m.id !== msg.messageId));
+          return;
+        }
+
+        if (msg.type === 'chat_cleared') {
+          setChatMessages([]);
+          return;
+        }
+
+        if (msg.type === 'match_updated') {
+          matchRef.current = msg.match;
+          setMatch(msg.match);
+          setScorecard(computeScorecard(msg.match, ballsRef.current));
+          persist();
+          return;
+        }
+
+        if (msg.type === 'matches_changed') {
+          onMatchesChangedRef.current?.();
           return;
         }
 

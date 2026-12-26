@@ -547,6 +547,45 @@ export class DataStore {
     return user;
   }
 
+  updateUserPassword(id: string, newPassword: string): StoredUser | undefined {
+    const user = this.getUserById(id);
+    if (!user) return undefined;
+    const changedAt = new Date().toISOString();
+    user.passwordHash = hashPassword(newPassword);
+    user.passwordChangedAt = changedAt;
+    this.flushSync();
+    this.persistAsync('updateUserPassword', () =>
+      UserModel.updateOne(
+        { id: user.id },
+        { $set: { passwordHash: user.passwordHash, passwordChangedAt: changedAt } },
+      ),
+    );
+    return user;
+  }
+
+  getUsers(): StoredUser[] {
+    return this.state.users;
+  }
+
+  updateUserRole(id: string, role: 'fan' | 'admin'): StoredUser | undefined {
+    const user = this.getUserById(id);
+    if (!user) return undefined;
+    user.role = role;
+    this.flushSync();
+    this.persistAsync('updateUserRole', () =>
+      UserModel.updateOne({ id: user.id }, { $set: { role } }).exec(),
+    );
+    return user;
+  }
+
+  getAllPredictions(): PredictionRecord[] {
+    return this.state.predictions;
+  }
+
+  getAllChat(): Record<string, ChatMessage[]> {
+    return this.state.chat;
+  }
+
   // --- Matches ---
   getMatches(): MatchInfo[] {
     return this.state.matches;
@@ -565,6 +604,71 @@ export class DataStore {
     this.persistAsync('updateMatch', () =>
       MatchModel.updateOne({ id }, { $set: { ...patch, updatedAt } }).exec(),
     );
+    return match;
+  }
+
+  createMatch(match: MatchInfo, initialBalls: BallEvent[] = []): MatchInfo {
+    this.state.matches.push(match);
+    this.state.balls[match.id] = initialBalls;
+    this.state.chat[match.id] = [];
+    this.state.summaries[match.id] = [];
+    this.flushSync();
+    this.persistAsync('createMatch', async () => {
+      await MatchModel.create(match);
+      if (initialBalls.length > 0) {
+        await BallModel.insertMany(initialBalls, { ordered: true });
+      }
+    });
+    return match;
+  }
+
+  deleteMatch(id: string): boolean {
+    const idx = this.state.matches.findIndex((m) => m.id === id);
+    if (idx === -1) return false;
+    this.state.matches.splice(idx, 1);
+    delete this.state.balls[id];
+    delete this.state.chat[id];
+    delete this.state.summaries[id];
+    this.state.predictions = this.state.predictions.filter((p) => p.matchId !== id);
+    this.flushSync();
+    this.persistAsync('deleteMatch', () =>
+      Promise.all([
+        MatchModel.deleteOne({ id }).exec(),
+        BallModel.deleteMany({ matchId: id }).exec(),
+        ChatMessageModel.deleteMany({ matchId: id }).exec(),
+        InningsSummaryModel.deleteMany({ matchId: id }).exec(),
+        PredictionModel.deleteMany({ matchId: id }).exec(),
+      ]),
+    );
+    return true;
+  }
+
+  replaceMatchBalls(
+    matchId: string,
+    balls: BallEvent[],
+    statusPatch?: MatchInfo['status'],
+  ): MatchInfo | undefined {
+    const match = this.getMatch(matchId);
+    if (!match) return undefined;
+    this.state.balls[matchId] = balls;
+    this.state.summaries[matchId] = [];
+    match.seasonCycle = (match.seasonCycle || 1) + 1;
+    if (statusPatch) {
+      match.status = statusPatch;
+    }
+    match.updatedAt = new Date().toISOString();
+    this.flushSync();
+    this.persistAsync('replaceMatchBalls', async () => {
+      await BallModel.deleteMany({ matchId }).exec();
+      await InningsSummaryModel.deleteMany({ matchId }).exec();
+      if (balls.length > 0) {
+        await BallModel.insertMany(balls, { ordered: true });
+      }
+      await MatchModel.updateOne(
+        { id: matchId },
+        { $set: { status: match.status, seasonCycle: match.seasonCycle, updatedAt: match.updatedAt } },
+      ).exec();
+    });
     return match;
   }
 
@@ -706,6 +810,28 @@ export class DataStore {
     this.scheduleFlush();
     this.persistAsync('appendChat', () => ChatMessageModel.create(created));
     return created;
+  }
+
+  deleteChatMessage(matchId: string, messageId: string): boolean {
+    const list = this.state.chat[matchId];
+    if (!list) return false;
+    const idx = list.findIndex((m) => m.id === messageId);
+    if (idx === -1) return false;
+    list.splice(idx, 1);
+    this.flushSync();
+    this.persistAsync('deleteChatMessage', () =>
+      ChatMessageModel.deleteOne({ matchId, id: messageId }).exec(),
+    );
+    return true;
+  }
+
+  clearChat(matchId: string): number {
+    const list = this.state.chat[matchId] ?? [];
+    const removed = list.length;
+    this.state.chat[matchId] = [];
+    this.flushSync();
+    this.persistAsync('clearChat', () => ChatMessageModel.deleteMany({ matchId }).exec());
+    return removed;
   }
 
   // --- Innings Summaries ---
